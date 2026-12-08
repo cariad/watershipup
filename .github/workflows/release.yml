@@ -7,11 +7,8 @@ on:
 
 permissions: {}
 
-env:
-  MISE_LOCKED: 1
-
 jobs:
-  build:
+  check-tag:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -29,41 +26,18 @@ jobs:
             exit 1
           fi
 
-      - name: Install mise and uv
-        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        with:
-          cache: false  # Restored tools aren't verified, so don't cache them
-          install_args: uv  # Only uv, not the linters
-          version: 2026.10.11
-
-      # uv.lock doesn't lock the build's own tools, such as hatchling, so hold them to
-      # releases at least 7 days old, like everything else here.
-      - name: Build the package with the tag's version
-        run: SETUPTOOLS_SCM_PRETEND_VERSION_FOR_WATERSHIPUP="${GITHUB_REF_NAME#v}" uv build --exclude-newer "7 days"
-
-      - name: Check that the package has the tag's version
-        run: |
-          ls dist
-          test -f "dist/watershipup-${GITHUB_REF_NAME#v}.tar.gz"
-
-      # This doesn't use uv.lock either, so hold the wheel's dependencies to releases at
-      # least 7 days old too.
-      - name: Run the built wheel's command
-        run: uv run --exclude-newer "7 days" --isolated --no-project --with dist/*.whl watershipup --version
-
-      - name: Upload the package
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          if-no-files-found: error
-          name: dist
-          path: dist/
+  package:
+    needs: check-tag
+    uses: $/.github/workflows/package.yml
+    with:
+      tag: ${{ github.ref_name }}
 
   publish:
     environment:
       name: pypi
       url: https://pypi.org/p/watershipup
 
-    needs: build
+    needs: package
 
     permissions:
       id-token: write

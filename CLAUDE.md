@@ -20,7 +20,7 @@ mise exec -- uv run --locked ruff format       # Format Python
 
 ## Keep in sync
 
-- `.config/mise.toml`•`min_version` ↔ the mise-action `version` in every job that installs mise, in `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
+- `.config/mise.toml`•`min_version` ↔ the mise-action `version` in every job that installs mise, in `.github/workflows/ci.yml` and `.github/workflows/package.yml`.
 - `.github/workflows/release.yml`'s file name and its `pypi` environment ↔ the trusted publisher on PyPI. Renaming either breaks publishing until the publisher is updated.
 - After changing `.config/mise.toml`•`tools`, run `mise lock`, because CI sets `MISE_LOCKED=1`.
 - Every `lint:*` task in `.config/mise.toml` ↔ a step of its own in `.github/workflows/ci.yml`'s `lint` job.

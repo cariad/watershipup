@@ -44,6 +44,14 @@ Add `--output markdown` to print changes as Markdown:
 watershipup --output markdown --zone example-zone site-dir
 ```
 
+## Caching check
+
+Add `--hutch-check-caching` to check, before publishing, that [Hutch]'s configuration accounts for the caching of every file. Add `--hutch-config` to give the configuration file's path, or Hutch looks for one itself:
+
+```bash
+watershipup --hutch-check-caching --hutch-config hutch.json --zone example-zone site-dir
+```
+
 ## Exit codes
 
 | Code | Meaning                                          |
@@ -51,5 +59,7 @@ watershipup --output markdown --zone example-zone site-dir
 | 0    | The publish or dry run succeeded.                |
 | 1    | The publish or dry run failed.                   |
 | 2    | An argument or the password is missing or wrong. |
+| 3    | Hutch's caching check failed.                    |
 
 [bunny.net]: https://bunny.net
+[Hutch]: https://github.com/cariad/hutch

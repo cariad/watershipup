@@ -10,6 +10,8 @@ from pathlib import Path
 from types import FrameType
 
 import httpx2
+from hutch import Hutch
+from hutch.exceptions import ProblemFound
 
 from ..exceptions import WatershipupError
 from ..publishing import plan_publish, publish
@@ -53,7 +55,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         0 when the publish or dry run succeeded, 1 when it failed, 2 when the password
-        is missing or invalid, 130 when Ctrl+C interrupted it, or 143 when SIGTERM did.
+        is missing or invalid, 3 when Hutch's caching check failed, 130 when Ctrl+C
+        interrupted it, or 143 when SIGTERM did.
 
     Raises:
         SystemExit: When the arguments are wrong (with 2), or help or the
@@ -80,6 +83,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     parser.add_argument(
+        "--hutch-check-caching",
+        action="store_true",
+        help=(
+            "check that Hutch's configuration accounts for the caching of every file "
+            "to publish"
+        ),
+    )
+
+    parser.add_argument(
+        "--hutch-config",
+        help="the path of Hutch's configuration file (default: Hutch's own search)",
+        metavar="PATH",
+        type=Path,
+    )
+
+    parser.add_argument(
         "--output",
         choices=list(TABULATORS),
         default="text",
@@ -102,6 +121,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
+
+    if args.hutch_config is not None and not args.hutch_check_caching:
+        parser.error("--hutch-config needs --hutch-check-caching")
+
     tabulate = TABULATORS[args.output]
 
     password = os.environ.get("WATERSHIPUP_PASSWORD")
@@ -145,6 +168,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _interrupt,
             )
 
+        if args.hutch_check_caching:
+            Hutch(config_file=args.hutch_config).check_caching(args.directory)
+
         if args.dry_run:
             with StorageClient(
                 password=password,
@@ -174,6 +200,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         print(f"{parser.prog}: error: interrupted", file=sys.stderr)
         return 130
+
+    # Hutch has already printed the problem.
+    except ProblemFound:
+        return 3
 
     # `httpx2.InvalidURL` isn't an `httpx2.RequestError`. It's raised for a zone's name
     # that can't be part of a URL, like one with a line break.

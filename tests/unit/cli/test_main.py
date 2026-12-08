@@ -135,6 +135,193 @@ def test_hidden_file(
     assert (code, err) == (1, expect)
 
 
+def test_hutch_check_caching_fails(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A file that Hutch's configuration doesn't account for must exit 3 first."""
+    monkeypatch.setenv("WATERSHIPUP_PASSWORD", "made-up")
+    config = tmp_path / "hutch.json"
+    config.write_text('{"mutable": ["html"]}')
+    directory = tmp_path / "site"
+
+    # The hidden file would fail the walk, if the walk came first.
+    touch_files(directory, ".env", "notes.txt")
+
+    code = main(
+        [
+            "--hutch-check-caching",
+            "--hutch-config",
+            str(config),
+            "--zone",
+            "example-zone",
+            str(directory),
+        ],
+    )
+
+    err = capsys.readouterr().err
+
+    result = (code, "PROBLEM:" in err, "watershipup: error: " in err)
+    expect = (3, True, False)
+
+    assert result == expect
+
+
+def test_hutch_check_caching_passes(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A passing caching check must go on to the publish."""
+    monkeypatch.setenv("WATERSHIPUP_PASSWORD", "made-up")
+    config = tmp_path / "hutch.json"
+    config.write_text('{"mutable": ["html"]}')
+    directory = tmp_path / "site"
+
+    # The hidden file fails the walk, which shows that the publish started.
+    touch_files(directory, ".env", "index.html")
+
+    code = main(
+        [
+            "--hutch-check-caching",
+            "--hutch-config",
+            str(config),
+            "--zone",
+            "example-zone",
+            str(directory),
+        ],
+    )
+
+    result = (code, capsys.readouterr().err)
+
+    expect = (
+        1,
+        "watershipup: error: Won't publish a hidden file or directory: "
+        f"{str(directory / '.env')!r}\n",
+    )
+
+    assert result == expect
+
+
+def test_hutch_check_caching_skipped(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Without `--hutch-check-caching`, the caching check must not run."""
+    monkeypatch.setenv("WATERSHIPUP_PASSWORD", "made-up")
+
+    # The hidden file fails the walk, which shows that the publish started.
+    touch_files(tmp_path, ".env", "notes.txt")
+
+    code = main(
+        [
+            "--zone",
+            "example-zone",
+            str(tmp_path),
+        ],
+    )
+
+    result = (code, capsys.readouterr().err)
+
+    expect = (
+        1,
+        "watershipup: error: Won't publish a hidden file or directory: "
+        f"{str(tmp_path / '.env')!r}\n",
+    )
+
+    assert result == expect
+
+
+def test_hutch_config_invalid(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A Hutch configuration file that Hutch can't use must exit 3."""
+    monkeypatch.setenv("WATERSHIPUP_PASSWORD", "made-up")
+    config = tmp_path / "hutch.json"
+    config.write_text("not JSON")
+    directory = tmp_path / "site"
+    touch_files(directory, "index.html")
+
+    code = main(
+        [
+            "--hutch-check-caching",
+            "--hutch-config",
+            str(config),
+            "--zone",
+            "example-zone",
+            str(directory),
+        ],
+    )
+
+    err = capsys.readouterr().err
+
+    result = (code, "PROBLEM:" in err, "watershipup: error: " in err)
+    expect = (3, True, False)
+
+    assert result == expect
+
+
+def test_hutch_config_missing(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A Hutch configuration file that doesn't exist must exit 1, with an error."""
+    monkeypatch.setenv("WATERSHIPUP_PASSWORD", "made-up")
+    config = tmp_path / "hutch.json"
+    directory = tmp_path / "site"
+    touch_files(directory, "index.html")
+
+    code = main(
+        [
+            "--hutch-check-caching",
+            "--hutch-config",
+            str(config),
+            "--zone",
+            "example-zone",
+            str(directory),
+        ],
+    )
+
+    result = (code, capsys.readouterr().err)
+
+    expect = (
+        1,
+        f"watershipup: error: [Errno 2] No such file or directory: {str(config)!r}\n",
+    )
+
+    assert result == expect
+
+
+def test_hutch_config_without_check(capsys: pytest.CaptureFixture[str]) -> None:
+    """`--hutch-config` without `--hutch-check-caching` must be a usage error."""
+    with pytest.raises(SystemExit) as caught:
+        main(
+            [
+                "--hutch-config",
+                "hutch.json",
+                "--zone",
+                "example-zone",
+                "site",
+            ],
+        )
+
+    err = capsys.readouterr().err
+
+    result = (caught.value.code, err.splitlines()[-1])
+
+    expect = (
+        2,
+        "watershipup: error: --hutch-config needs --hutch-check-caching",
+    )
+
+    assert result == expect
+
+
 # Run in a child process, so a signal that lands at the wrong moment can only end the
 # child.
 INTERRUPT_CHILD = """
